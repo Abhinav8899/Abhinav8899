@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.svg">
-  <img src="./assets/hero-light.svg" width="100%" alt="The name ABHINAV drawn as obstacles, with a search tree growing around the letters and a drone's flight path threading between them">
+  <img src="./assets/hero-light.svg" width="100%" alt="The name ABHINAV drawn as obstacles, with a search tree growing around the letters and a drone's flight path curving around them">
 </picture>
 
 <sub>That is a real RRT* run: 1,500 nodes, with my name as the obstacle course. <a href="./assets/hero.py">See the code</a>.</sub>

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 W, H = 1200, 420
-TOP, BOTTOM, STROKE, MARGIN = 122, 298, 26, 7
+TOP, BOTTOM, SCALE, STROKE, MARGIN = 122, 298, 0.7, 18, 7
 START, GOAL = np.array([48.0, 372.0]), np.array([1152.0, 48.0])
 STEP, RADIUS, NODES, BATCHES = 42, 78, 1500, 30
 THEMES = {
@@ -37,7 +37,8 @@ def letters():
     for width, lines in word:
         out += [np.array(line, float) + (x, TOP) for line in lines]
         x += width + gap
-    return out
+    centre = np.array([W / 2, H / 2])
+    return [centre + (p - centre) * SCALE for p in out]
 
 
 LINES = letters()
@@ -104,7 +105,7 @@ def svg(theme, arr, parent, path):
         tree += f'<path d="{d}" style="animation-delay:{b * .09:.2f}s"/>\n'
     word = "".join(f'<path d="{d_attr(p)}"/>' for p in LINES)
     route = d_attr(path)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="ABHINAV, with a planned flight path threading between the letters">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="ABHINAV, with a planned flight path curving around the letters">
 <style>
 .t path{{animation:grow .5s ease-out backwards}}
 .r{{stroke-dasharray:1;animation:fly 2.6s 3s ease-in-out backwards}}
