@@ -1,4 +1,5 @@
-"""Draws hero-light.svg and hero-dark.svg: a real 2D RRT* run with the letters of ABHINAV as obstacles.
+"""Draws hero-light.svg and hero-dark.svg: a real 2D RRT* run through a small city
+seen from above, where the letters of ABHINAV are obstacles too.
 
 Usage: python assets/hero.py   (needs numpy)
 """
@@ -6,14 +7,25 @@ from pathlib import Path
 
 import numpy as np
 
-W, H = 1200, 420
-TOP, BOTTOM, SCALE, STROKE, MARGIN = 122, 298, 0.7, 18, 7
-START, GOAL = np.array([48.0, 372.0]), np.array([1152.0, 48.0])
-STEP, RADIUS, NODES, BATCHES = 42, 78, 1500, 30
+W, H = 1200, 460
+TOP, BOTTOM, SCALE, STROKE, MARGIN, DRONE = 142, 318, 0.4, 13, 19, 16
+START, GOAL = np.array([62.0, 392.0]), np.array([1138.0, 70.0])
+STEP, RADIUS, NODES, BATCHES = 40, 80, 1700, 30
 THEMES = {
-    "light": dict(bg="#e9f0f2", tree="#5b95a3", ink="#12303f", path="#d9411e"),
-    "dark": dict(bg="#0e2430", tree="#3f7f8e", ink="#e6eff0", path="#ffb224"),
+    "light": dict(bg="#e9f0f2", street="#dbe6e9", tree="#7fb0bb", roof="#b4c9d0", edge="#8fabb5", shade="#c3d2d7", ink="#12303f", path="#d9411e"),
+    "dark": dict(bg="#0e2430", street="#132d3a", tree="#2f6875", roof="#29495a", edge="#48707f", shade="#081820", ink="#e6eff0", path="#ffb224"),
 }
+# x, y, width, height. Gaps inside a row are too narrow to fly through.
+BUILDINGS = np.array([
+    (168, 176, 62, 74), (160, 262, 74, 62), (172, 336, 58, 98),
+    (298, 26, 70, 84), (306, 122, 56, 70), (296, 204, 72, 66),
+    (864, 196, 66, 70), (872, 278, 54, 64), (862, 354, 70, 80),
+    (994, 26, 60, 76), (986, 114, 74, 64), (996, 190, 58, 82),
+    (40, 60, 62, 88), (440, 36, 92, 48), (640, 30, 64, 62), (440, 374, 64, 56),
+    (622, 366, 104, 52), (1076, 350, 84, 80), (1116, 176, 60, 66),
+], float)
+# x, y, radius
+SILOS = np.array([(256, 398, 17), (140, 120, 15), (768, 112, 24), (572, 350, 18), (986, 376, 20), (392, 348, 20)], float)
 
 
 def arc(cx, cy, rx, ry):
@@ -46,13 +58,21 @@ SEG_A = np.concatenate([p[:-1] for p in LINES])
 SEG_D = np.concatenate([p[1:] - p[:-1] for p in LINES])
 
 
-def free(p, q):
-    """True if segment p-q keeps STROKE/2 + MARGIN away from every letter."""
+def clearance(p, q):
+    """Smallest distance from segment p-q to any letter, building or silo."""
     n = max(2, int(np.linalg.norm(q - p) / 3) + 1)
-    pts = p + np.linspace(0, 1, n)[:, None] * (q - p)
-    rel = pts[:, None] - SEG_A
+    pts = (p + np.linspace(0, 1, n)[:, None] * (q - p))[:, None]
+    rel = pts - SEG_A
     t = np.clip((rel * SEG_D).sum(-1) / (SEG_D ** 2).sum(-1), 0, 1)
-    return np.linalg.norm(rel - t[..., None] * SEG_D, axis=-1).min() > STROKE / 2 + MARGIN
+    letter = np.linalg.norm(rel - t[..., None] * SEG_D, axis=-1).min() - STROKE / 2
+    lo, size = BUILDINGS[:, :2], BUILDINGS[:, 2:]
+    box = np.linalg.norm(np.maximum(np.maximum(lo - pts, pts - lo - size), 0), axis=-1).min()
+    silo = (np.linalg.norm(pts - SILOS[:, :2], axis=-1) - SILOS[:, 2]).min()
+    return min(letter, box, silo)
+
+
+def free(p, q):
+    return clearance(p, q) > MARGIN
 
 
 def rrt_star(seed):
@@ -88,12 +108,37 @@ def rrt_star(seed):
     while k != -1:
         path.append(arr[k]); k = parent[k]
     path = path[::-1]
-    assert all(free(p, q) for p, q in zip(path, path[1:])), "path hits a letter"
+    assert all(free(p, q) for p, q in zip(path, path[1:])), "path hits an obstacle"
     return arr, parent, path, total
 
 
 def d_attr(line):
     return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in line)
+
+
+def smooth(path):
+    """Round the corners (Chaikin), checking the curve still clears every obstacle."""
+    p = np.array(path)
+    for _ in range(3):
+        a, b = p[:-1], p[1:]
+        p = np.concatenate([p[:1], np.stack([a * .75 + b * .25, a * .25 + b * .75], 1).reshape(-1, 2), p[-1:]])
+    assert all(clearance(a, b) > DRONE for a, b in zip(p, p[1:])), "drone would touch an obstacle"
+    return p
+
+
+def city(c):
+    """Shadows, then roofs."""
+    shade = roofs = ""
+    for k, (x, y, w, h) in enumerate(BUILDINGS):
+        shade += f'<path d="M{x:g} {y:g}h{w:g}l9 11v{h:g}h{-w:g}l-9-11z"/>'
+        roofs += f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="3"/>'
+        roofs += f'<rect x="{x + 6:g}" y="{y + 6:g}" width="{w - 12:g}" height="{h - 12:g}" rx="1" stroke-width="1"/>'
+        ux, uy = (x + 13, y + 13) if k % 2 else (x + w - 29, y + h - 25)
+        roofs += f'<rect x="{ux:g}" y="{uy:g}" width="16" height="12" fill="{c['edge']}"/>'
+    for x, y, r in SILOS:
+        shade += f'<circle cx="{x + 7:g}" cy="{y + 9:g}" r="{r:g}"/>'
+        roofs += f'<circle cx="{x:g}" cy="{y:g}" r="{r:g}"/><circle cx="{x:g}" cy="{y:g}" r="{r * .45:g}" stroke-width="1"/>'
+    return f'<g fill="{c["shade"]}">{shade}</g>\n<g fill="{c["roof"]}" stroke="{c["edge"]}" stroke-width="1.5">{roofs}</g>'
 
 
 def svg(theme, arr, parent, path):
@@ -105,30 +150,40 @@ def svg(theme, arr, parent, path):
         tree += f'<path d="{d}" style="animation-delay:{b * .09:.2f}s"/>\n'
     word = "".join(f'<path d="{d_attr(p)}"/>' for p in LINES)
     route = d_attr(path)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="ABHINAV, with a planned flight path curving around the letters">
+    grid = "".join(f"M{x} 0V{H}" for x in range(40, W, 40)) + "".join(f"M0 {y}H{W}" for y in range(30, H, 40))
+    pads = "".join(f'<circle cx="{x:g}" cy="{y:g}" r="{r}" stroke-dasharray="5 4"/>' for (x, y), r in ((START, 20), (GOAL, 32)))
+    rotors = "".join(f'<circle cx="{x}" cy="{y}" r="7"/>' for x in (-12, 12) for y in (-12, 12))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="A drone's planned path weaving between buildings and around the name ABHINAV, seen from above">
 <style>
 .t path{{animation:grow .5s ease-out backwards}}
-.r{{stroke-dasharray:1;animation:fly 2.6s 3s ease-in-out backwards}}
-.u{{offset-path:path("{route}");offset-rotate:0deg;offset-distance:100%;animation:go 2.6s 3s ease-in-out backwards}}
+.r{{stroke-dasharray:1;animation:fly 5s 3s ease-in-out backwards}}
+.u{{offset-path:path("{route}");offset-rotate:0deg;offset-distance:100%;animation:go 5s 3s ease-in-out backwards}}
 @keyframes grow{{from{{opacity:0}}}}
 @keyframes fly{{from{{stroke-dashoffset:1}}to{{stroke-dashoffset:0}}}}
 @keyframes go{{from{{offset-distance:0%}}}}
 @media (prefers-reduced-motion:reduce){{.t path,.r,.u{{animation:none}}}}
 </style>
-<rect width="{W}" height="{H}" rx="14" fill="{c['bg']}"/>
-<g class="t" fill="none" stroke="{c['tree']}" stroke-width="1.3" stroke-linecap="round">
+<clipPath id="c"><rect width="{W}" height="{H}" rx="14"/></clipPath>
+<g clip-path="url(#c)">
+<rect width="{W}" height="{H}" fill="{c['bg']}"/>
+<path d="{grid}" stroke="{c['street']}" stroke-width="1.5"/>
+<g class="t" fill="none" stroke="{c['tree']}" stroke-width="1.1" stroke-linecap="round">
 {tree}</g>
-<g fill="none" stroke="{c['ink']}" stroke-width="{STROKE}" stroke-linecap="round" stroke-linejoin="round">{word}</g>
-<path class="r" pathLength="1" d="{route}" fill="none" stroke="{c['path']}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="{START[0]}" cy="{START[1]}" r="9" fill="{c['path']}"/>
-<g class="u" fill="{c['bg']}" stroke="{c['path']}" stroke-width="4"><path d="M-13-13 13 13M13-13-13 13"/><circle cx="-13" cy="-13" r="7"/><circle cx="13" cy="-13" r="7"/><circle cx="-13" cy="13" r="7"/><circle cx="13" cy="13" r="7"/></g>
+{city(c)}
+<g fill="none" stroke-width="{STROKE}" stroke-linecap="round" stroke-linejoin="round"><g stroke="{c['shade']}" transform="translate(5 7)">{word}</g><g stroke="{c['ink']}">{word}</g></g>
+<g fill="{c['bg']}" stroke="{c['path']}" stroke-width="2">{pads}</g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="r" pathLength="1" d="{route}" stroke="{c['bg']}" stroke-width="10"/><path class="r" pathLength="1" d="{route}" stroke="{c['path']}" stroke-width="4.5"/></g>
+<circle cx="{START[0]:g}" cy="{START[1]:g}" r="7" fill="{c['path']}"/>
+<g class="u" fill="{c['bg']}" stroke="{c['path']}" stroke-width="3.5"><g transform="scale({DRONE / 21:.2f})"><path d="M-12-12 12 12M12-12-12 12"/>{rotors}<circle r="4" fill="{c['path']}"/></g></g>
+</g>
 </svg>
 '''
 
 
 if __name__ == "__main__":
     arr, parent, path, total = rrt_star(seed=8899)
+    curve = smooth(path)
     for theme in THEMES:
-        Path(__file__).with_name(f"hero-{theme}.svg").write_text(svg(theme, arr, parent, path), encoding="utf-8")
+        Path(__file__).with_name(f"hero-{theme}.svg").write_text(svg(theme, arr, parent, curve), encoding="utf-8")
     straight = np.linalg.norm(GOAL - START)
     print(f"{NODES} nodes, path {total:.0f}, straight line {straight:.0f}, ratio {total / straight:.3f}")

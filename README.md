@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/hero-dark.svg">
-  <img src="./assets/hero-light.svg" width="100%" alt="The name ABHINAV drawn as obstacles, with a search tree growing around the letters and a drone's flight path curving around them">
+  <img src="./assets/hero-light.svg" width="100%" alt="A city seen from above, with the name ABHINAV in the middle and a drone's flight path weaving between the buildings and around the letters">
 </picture>
 
-<sub>That is a real RRT* run: 1,500 nodes, with my name as the obstacle course. <a href="./assets/hero.py">See the code</a>.</sub>
+<sub>That is a real RRT* run: 1,700 nodes, finding a way through the buildings and around my name. <a href="./assets/hero.py">See the code</a>.</sub>
 
 ## I work on getting drones from A to B.
 
